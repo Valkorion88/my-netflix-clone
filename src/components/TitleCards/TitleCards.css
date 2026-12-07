@@ -13,6 +13,12 @@
   overflow-x: scroll;
 }
 
+.card-list-message {
+  flex: 0 0 auto;
+  margin: 0;
+  color: #b3b3b3;
+}
+
 .card-list::-webkit-scrollbar {
   display: none;
 }

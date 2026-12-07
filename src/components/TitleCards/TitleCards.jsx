@@ -1,14 +1,15 @@
 import React, { useState, useEffect, useRef } from 'react'
 import './TitleCards.css';
-import cards_data from '../../assets/cards/Cards_data';
 import { Link } from 'react-router-dom';
 
 
 const TitleCards = ({title, category}) => {
 
-  const [apiData, setApiData] = useState(cards_data)
+  const [result, setResult] = useState({ category: null, data: [], error: '' })
   const cardsRef = useRef();
-  const accessToken = import.meta.env.VITE_TMDB_READ_ACCESS_TOKEN;
+  const categoryForRequest = category || 'now_playing';
+  const apiData = result.category === categoryForRequest ? result.data : [];
+  const errorMessage = result.category === categoryForRequest ? result.error : '';
 
   const handleWheel = (event) => {
     event.preventDefault();
@@ -19,46 +20,46 @@ const TitleCards = ({title, category}) => {
     const cardsElement = cardsRef.current;
     const controller = new AbortController();
 
-    cardsElement.addEventListener("wheel", handleWheel);
-
-    if (accessToken) {
-      const authorization = ['Bearer', accessToken].join(' ');
-      fetch(`https://api.themoviedb.org/3/movie/${category?category:"now_playing"}?language=en-US&page=1`, {
-        headers: {
-          accept: 'application/json',
-          Authorization: authorization,
-        },
-        signal: controller.signal,
-      })
-        .then(response => {
-          if (!response.ok) {
-            throw new Error(`TMDB request failed with status ${response.status}`);
-          }
-          return response.json();
-        })
-        .then(response => {
-          if (!Array.isArray(response.results)) {
-            throw new Error('TMDB response did not include movie results');
-          }
-          setApiData(response.results);
-        })
-        .catch(error => {
-          if (error.name !== 'AbortError') {
-            console.error('Unable to load movies from TMDB:', error);
-          }
-        });
+    if (cardsElement) {
+      cardsElement.addEventListener("wheel", handleWheel);
     }
+
+    fetch(`/api/movies?category=${encodeURIComponent(categoryForRequest)}`, {
+      signal: controller.signal,
+    })
+      .then(async response => {
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(data.error ?? `Movie API request failed with status ${response.status}`);
+        }
+        if (!Array.isArray(data.results)) {
+          throw new Error('Movie API response did not include movie results');
+        }
+        return data;
+      })
+      .then(data => {
+        setResult({ category: categoryForRequest, data: data.results, error: '' });
+      })
+      .catch(error => {
+        if (error.name !== 'AbortError') {
+          console.error('Unable to load movies:', error);
+          setResult({ category: categoryForRequest, data: [], error: error.message });
+        }
+      });
 
     return () => {
       controller.abort();
-      cardsElement.removeEventListener("wheel", handleWheel);
+      if (cardsElement) {
+        cardsElement.removeEventListener("wheel", handleWheel);
+      }
     };
-  }, [accessToken]);
+  }, [categoryForRequest]);
 
   return (
     <div className="title-cards">
       <h2>{title ? title : "Popular on Netflix"}</h2>
       <div className="card-list" ref={cardsRef}>
+        {errorMessage && <p className="card-list-message" role="status">{errorMessage}</p>}
         {apiData.map((card, index) => {
           const image = card.backdrop_path
             ? `https://image.tmdb.org/t/p/w500${card.backdrop_path}`
